@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>D3 Map Visualization</title>
+  <script src="https://d3js.org/d3.v7.min.js"></script>
+  <script src="https://unpkg.com/topojson@3"></script>
+  <style>
+    .tooltip {
+      position: absolute;
+      background-color: white;
+      border: 1px solid #ccc;
+      padding: 10px;
+      border-radius: 5px;
+      pointer-events: none;
+      font-size: 12px;
+      box-shadow: 0px 0px 5px rgba(0, 0, 0, 0.3);
+    }
+
+    .legend {
+      font-size: 12px;
+    }
+    .legend rect {
+      stroke-width: 0;
+    }
+  </style>
+</head>
+<body>
+  <label for="year-selector">Select Year:</label>
+  <select id="year-selector"></select>
+  <div id="tooltip" class="tooltip" style="display: none;"></div>
+  <svg id="map" width="960" height="600"></svg>
+
+  <script>
+    const width = 960, height = 600;
+    const svg = d3.select("#map");
+    const tooltip = d3.select("#tooltip");
+    const projection = d3.geoMercator().scale(150).translate([width / 2, height / 1.5]);
+    const path = d3.geoPath().projection(projection);
+
+    // Load world map data (GeoJSON) and CSV data
+    Promise.all([  
+      d3.json("https://raw.githubusercontent.com/holtzy/D3-graph-gallery/master/DATA/world.geojson"),
+      d3.csv("sampled_tb_data.csv") // Replace with your CSV file path
+    ]).then(([world, data]) => {
+      data.forEach(d => {
+        d.c_newinc = +d.c_newinc || 0;
+        d.dths1 = +d.dths1 || 0;
+        d.year_x = +d.year_x || 0;
+      });
+
+      const years = Array.from(new Set(data.map(d => d.year_x))).sort();
+      const yearSelector = d3.select("#year-selector");
+      yearSelector.selectAll("option")
+        .data(years)
+        .enter()
+        .append("option")
+        .attr("value", d => d)
+        .text(d => d);
+
+      const drawMap = (selectedYear) => {
+        const filteredData = data.filter(d => d.year_x === selectedYear);
+
+        const countryData = d3.rollup(
+          filteredData,
+          v => ({
+            totalCases: d3.sum(v, d => d.c_newinc),
+            totalDeaths: d3.sum(v, d => d.dths1),
+          }),
+          d => d.iso3 // CSV has ISO3 codes as `iso3`
+        );
+
+        world.features.forEach(feature => {
+          const iso3 = feature.id; 
+          const country = countryData.get(iso3);
+          if (country) {
+            feature.properties.totalCases = country.totalCases;
+            feature.properties.totalDeaths = country.totalDeaths;
+          } else {
+            feature.properties.totalCases = null; 
+            feature.properties.totalDeaths = null;
+          }
+        });
+
+        const colorScale = d3.scaleSequential()
+        .domain([0, d3.max(world.features, d => d.properties.totalCases || 0)])
+        .interpolator(t => d3.interpolatePurples(t * 0.7 + 0.3)); // Shifts the scale to exclude the lightest shades hence avoiding whites
+
+        const countries = svg.selectAll("path")
+          .data(world.features);
+
+        countries.enter()
+          .append("path")
+          .merge(countries)
+          .attr("d", path)
+          .attr("fill", d => {
+            if (d.properties.totalCases === null) {
+              return "#ccc"; // Grey for countries with no data
+            }
+            return colorScale(d.properties.totalCases || 0);  // Apply new color scale
+          })
+          .attr("stroke", "#333")
+          .on("mouseover", (event, d) => {
+            const { name, totalCases, totalDeaths } = d.properties;
+            tooltip.style("display", "block")
+              .style("left", event.pageX + 10 + "px")
+              .style("top", event.pageY - 20 + "px")
+              .html(`
+                <strong>${name}</strong><br>
+                Total Cases: ${totalCases !== null ? totalCases : "No Data"}<br>
+                Total Deaths: ${totalDeaths !== null ? totalDeaths : "No Data"}
+              `);
+          })
+          .on("mouseout", () => tooltip.style("display", "none"));
+
+        countries.exit().remove();
+      };
+
+      // Draw map for the first year initially
+      drawMap(years[0]);
+
+      // Update map on year selection
+      yearSelector.on("change", function () {
+        const selectedYear = +this.value;
+        drawMap(selectedYear);
+      });
+
+      const legendWidth = 300, legendHeight = 20;
+      const legend = svg.append("g")
+        .attr("transform", "translate(20, 550)");
+
+      const legendScale = d3.scaleLinear()
+        .domain([0, d3.max(world.features, d => d.properties.totalCases || 0)])
+        .range([0, legendWidth]);
+
+      legend.append("defs").append("linearGradient")
+        .attr("id", "gradient")
+        .attr("x1", "0%").attr("y1", "0%")
+        .attr("x2", "100%").attr("y2", "0%")
+        .selectAll("stop")
+        .data(d3.range(0, 1, 0.01))
+        .enter().append("stop")
+        .attr("offset", d => `${d * 100}%`)
+        .attr("stop-color", d => colorScale(d * d3.max(world.features, d => d.properties.totalCases || 0)));
+
+      legend.append("rect")
+        .attr("width", legendWidth)
+        .attr("height", legendHeight)
+        .style("fill", "url(#gradient)");
+
+      legend.append("g")
+        .attr("transform", "translate(0, 20)")
+        .call(d3.axisBottom(legendScale).ticks(5).tickSize(10));
+
+    });
+
+  </script>
+</body>
+</html>

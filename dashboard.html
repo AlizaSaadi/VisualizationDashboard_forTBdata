@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Interactive Dashboard</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@600&display=swap');
+
+        html, body {
+            height: 100%;
+            margin: 0;
+            font-family: 'Arial', sans-serif;
+            background-color: #f0f2f5;
+        }
+        #dashboard-heading {
+            text-align: center;
+            font-size: 36px;
+            font-weight: bold;
+            color: #4b0082; /* Darker purple */
+            margin: 20px 0;
+            font-family: 'Poppins', sans-serif; /* Nice font */
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+        }
+        #dashboard {
+            display: grid;
+            grid-template-areas: 
+                "map map treemap"
+                "sunburst timeline fdl";
+            grid-template-columns: 2fr 2fr 1fr;
+            grid-template-rows: 1fr 1fr;
+            height: 100vh;
+            gap: 20px;
+            padding: 30px;
+            box-sizing: border-box;
+            background: linear-gradient(135deg, #e8f1f5, #ffffff);
+            transition: all 0.3s ease-in-out;
+        }
+        .iframe-container {
+            background-color: #ffffff;
+            padding: 20px;
+            border-radius: 15px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+            overflow: hidden;
+            transition: transform 0.3s ease, box-shadow 0.3s ease, opacity 0.3s ease;
+            display: flex;
+            flex-direction: column;
+        }
+        .iframe-container iframe {
+            width: 100%;
+            height: 100%;
+            border-radius: 10px;
+            border: none;
+            flex-grow: 1;
+        }
+        .iframe-title {
+            font-size: 20px;
+            font-weight: bold;
+            color: #333;
+            margin-bottom: 15px;
+            text-align: center;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        .map { grid-area: map; }
+        .treemap { grid-area: treemap; }
+        .sunburst { grid-area: sunburst; }
+        .timeline { grid-area: timeline; }
+        .fdl { grid-area: fdl; }
+        .iframe-container.focused {
+            grid-column: 1 / -1;
+            grid-row: 1 / -1;
+            z-index: 10;
+            transform: scale(1.05);
+            box-shadow: 0 8px 16px rgba(0, 0, 0, 0.2);
+        }
+        #dashboard.dimmed .iframe-container:not(.focused) {
+            opacity: 0.2;
+            pointer-events: none;
+            transform: scale(0.95);
+        }
+        #back-button {
+            display: none;
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            padding: 10px 20px;
+            font-size: 16px;
+            font-weight: bold;
+            color: #fff;
+            background-color: #007bff;
+            border: none;
+            border-radius: 5px;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+            cursor: pointer;
+            z-index: 20;
+            transition: all 0.3s ease;
+        }
+        #back-button:hover {
+            background-color: #0056b3;
+        }
+        @media (max-width: 768px) {
+            #dashboard {
+                grid-template-areas: 
+                    "map"
+                    "treemap"
+                    "sunburst"
+                    "timeline"
+                    "fdl";
+                grid-template-columns: 1fr;
+                grid-template-rows: auto;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="dashboard-heading">Global TB Data Analysis Over the Years</div>
+
+    <button id="back-button">Back</button>
+    <div id="dashboard">
+        <div class="iframe-container map">
+            <div class="iframe-title">World Map: Total Cases and Deaths by Country</div>
+            <iframe src="map.html"></iframe>
+        </div>
+        <div class="iframe-container treemap">
+            <div class="iframe-title">Hierarchical Tree Map</div>
+            <iframe src="treemap.html"></iframe>
+        </div>
+        <div class="iframe-container sunburst">
+            <div class="iframe-title">Sunburst Chart</div>
+            <iframe src="sunburst.html"></iframe>
+        </div>
+        <div class="iframe-container timeline">
+            <div class="iframe-title">Timeline Visualization with Animation</div>
+            <iframe src="time_series.html"></iframe>
+        </div>
+        <div class="iframe-container fdl">
+            <div class="iframe-title">Force Directed Layout</div>
+            <iframe src="fdl.html"></iframe>
+        </div>
+    </div>
+
+    <script>
+        const dashboard = document.getElementById('dashboard');
+        const containers = document.querySelectorAll('.iframe-container');
+        const backButton = document.getElementById('back-button');
+
+        containers.forEach(container => {
+            container.addEventListener('click', () => {
+                const isFocused = container.classList.contains('focused');
+
+                containers.forEach(c => c.classList.remove('focused'));
+                dashboard.classList.remove('dimmed');
+
+                if (!isFocused) {
+                    container.classList.add('focused');
+                    dashboard.classList.add('dimmed');
+                    backButton.style.display = 'block';
+                }
+            });
+        });
+
+        backButton.addEventListener('click', () => {
+            containers.forEach(c => c.classList.remove('focused'));
+            dashboard.classList.remove('dimmed');
+            backButton.style.display = 'none';
+        });
+    </script>
+
+</body>
+</html>

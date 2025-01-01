@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Force-Directed Graph with Pink and Purple Color Scheme</title>
+  <script src="https://d3js.org/d3.v7.min.js"></script>
+</head>
+<body>
+  <script>
+    d3.csv("sampled_tb_data.csv").then(data => {
+      const deathThreshold = 2000;
+      const filteredData = data.filter(row => +row.dths1 > deathThreshold);
+
+      const nodes = [];
+      const links = [];
+      const nodeSet = new Set();
+
+      filteredData.forEach(row => {
+        const countryNode = { id: row.country, group: "Country" };
+        const causeNode = { id: row.causename, group: "Cause" };
+
+        if (!nodeSet.has(countryNode.id)) {
+          nodes.push(countryNode);
+          nodeSet.add(countryNode.id);
+        }
+        if (!nodeSet.has(causeNode.id)) {
+          nodes.push(causeNode);
+          nodeSet.add(causeNode.id);
+        }
+
+        links.push({ source: row.country, target: row.causename });
+      });
+
+      ForceGraph({ nodes, links }, {
+        nodeId: d => d.id,
+        nodeGroup: d => d.group,
+        width: 800,
+        height: 600,
+      });
+    });
+
+    function ForceGraph({ nodes, links }, {
+      nodeId = d => d.id,
+      nodeGroup,
+      width = 640,
+      height = 400,
+    } = {}) {
+      const svg = d3.create("svg")
+          .attr("width", width)
+          .attr("height", height)
+          .attr("viewBox", [-width / 2, -height / 2, width, height])
+          .attr("style", "max-width: 100%; height: auto; height: intrinsic;");
+
+      const g = svg.append("g");
+
+      svg.call(d3.zoom()
+          .extent([[0, 0], [width, height]])
+          .scaleExtent([0.5, 5])
+          .on("zoom", event => g.attr("transform", event.transform))
+      );
+
+      const simulation = d3.forceSimulation(nodes)
+          .force("link", d3.forceLink(links).id(nodeId).distance(200))
+          .force("charge", d3.forceManyBody().strength(200))
+          .force("center", d3.forceCenter(0, 0))
+          .force("collision", d3.forceCollide(10));
+
+      const link = g.append("g")
+          .attr("stroke", "#999") // Grey for links
+          .attr("stroke-opacity", 0.6)
+        .selectAll("line")
+        .data(links)
+        .join("line");
+
+      const node = g.append("g")
+          .attr("stroke", "#fff")
+          .attr("stroke-width", 1.5)
+        .selectAll("circle")
+        .data(nodes)
+        .join("circle")
+          .attr("r", 5)
+          .attr("fill", d => d.group === "Country" ? "#ff69b4" : "#8a2be2") // Pink for Country, Purple for Cause
+          .on("mouseover", focus) // Highlight on hover
+          .on("mouseout", unfocus) // Reset on mouse out
+          .call(drag(simulation));
+
+      node.append("title").text(d => d.id);
+
+      simulation.on("tick", () => {
+        link
+            .attr("x1", d => d.source.x)
+            .attr("y1", d => d.source.y)
+            .attr("x2", d => d.target.x)
+            .attr("y2", d => d.target.y);
+
+        node
+            .attr("cx", d => d.x)
+            .attr("cy", d => d.y);
+      });
+
+      function focus(event, d) {
+        node.attr("opacity", o => (o.id === d.id || links.some(l => l.source.id === d.id && l.target.id === o.id || l.target.id === d.id && l.source.id === o.id)) ? 1 : 0.1);
+        link.attr("opacity", l => (l.source.id === d.id || l.target.id === d.id) ? 1 : 0.1);
+      }
+
+      function unfocus() {
+        node.attr("opacity", 1);
+        link.attr("opacity", 0.6);
+      }
+
+      function drag(simulation) {
+        return d3.drag()
+            .on("start", event => {
+              if (!event.active) simulation.alphaTarget(0.3).restart();
+              event.subject.fx = event.subject.x;
+              event.subject.fy = event.subject.y;
+            })
+            .on("drag", event => {
+              event.subject.fx = event.x;
+              event.subject.fy = event.y;
+            })
+            .on("end", event => {
+              if (!event.active) simulation.alphaTarget(0);
+              event.subject.fx = null;
+              event.subject.fy = null;
+            });
+      }
+
+      document.body.appendChild(svg.node());
+    }
+  </script>
+</body>
+</html>

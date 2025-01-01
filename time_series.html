@@ -1,0 +1,223 @@
+<!DOCTYPE html>      
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Timeline Visualization with Animation</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            background-color: #f4f4f4;
+            overflow: hidden;
+        }
+        .container {
+            width: 100%;
+            max-width: 1200px;
+            padding: 10px;
+            box-sizing: border-box;
+        }
+        svg {
+            width: 100%;
+            height: 85vh; 
+            background-color: #ffffff;
+        }
+        .tooltip {
+            position: absolute;
+            background-color: rgba(0, 0, 0, 0.7);
+            color: white;
+            padding: 6px;
+            border-radius: 5px;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.3s;
+            font-size: 10px; 
+        }
+        .slider {
+            width: 70%;
+            margin: 5px auto; 
+            display: block;
+        }
+        .legend {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 5px;
+            font-size: 10px; 
+        }
+        .legend-item {
+            display: flex;
+            align-items: center;
+        }
+        .legend-box {
+            width: 10px;
+            height: 10px;
+            margin-right: 5px; 
+        }
+        .play-button {
+            margin-top: 10px;
+            padding: 6px 12px; 
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            cursor: pointer;
+            font-size: 12px; 
+            border-radius: 5px;
+        }
+        .play-button:hover {
+            background-color: #45a049;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <svg id="timeline"></svg>
+        <input type="range" id="dateSlider" class="slider" min="2000" max="2025" value="2000" step="1">
+        <button id="playButton" class="play-button">Play</button>
+        <div class="legend">
+            <div class="legend-item">
+                <div class="legend-box" style="background-color: #6a1b9a;"></div>
+                <span>Event Type 1</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-box" style="background-color: #3b82f6;"></div>
+                <span>Event Type 2</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="tooltip" id="tooltip"></div>
+
+    <script src="https://d3js.org/d3.v6.min.js"></script>
+    <script>
+        d3.csv('sampled_tb_data.csv').then(function(data) {
+            const margin = { top: 40, right: 30, bottom: 60, left: 80 };
+            const width = document.querySelector('svg').clientWidth - margin.left - margin.right;
+            const height = document.querySelector('svg').clientHeight - margin.top - margin.bottom;
+
+            const svg = d3.select('#timeline').attr('width', width + margin.left + margin.right)
+                .attr('height', height + margin.top + margin.bottom)
+                .append('g')
+                .attr('transform', `translate(${margin.left},${margin.top})`);
+
+            data.forEach(d => {
+                d.year = +d.year_x;
+                d.c_newinc = +d.c_newinc;
+                d.dths1 = +d.dths1;
+                d.dths2 = +d.dths2;
+                d.e_pop_num = +d.e_pop_num;
+            });
+
+            const minPop = d3.min(data, d => d.e_pop_num);
+            const maxPop = d3.max(data, d => d.e_pop_num);
+
+            data.forEach(d => {
+                d.normalized_pop = (d.e_pop_num - minPop) / (maxPop - minPop);
+            });
+
+            const x = d3.scaleLinear()
+                .domain([d3.min(data, d => d.year), d3.max(data, d => d.year)])
+                .range([0, width]);
+
+            const maxDeaths = d3.max(data, d => d.dths1 + d.dths2);
+            const y = d3.scaleLinear()
+                .domain([0, maxDeaths])
+                .range([height, 0]);
+
+            svg.append('g')
+                .attr('class', 'x-axis')
+                .attr('transform', `translate(0,${height})`)
+                .call(d3.axisBottom(x))
+                .append('text')
+                .attr('x', width / 2)
+                .attr('y', 40)
+                .attr('text-anchor', 'middle')
+                .attr('fill', '#000')
+                .style('font-weight', 'bold')
+                .text('Year');
+
+            const yAxis = d3.axisLeft(y)
+                .ticks(5)
+                .tickFormat(d3.format(",.0f"));
+
+            svg.append('g')
+                .attr('class', 'y-axis')
+                .call(yAxis)
+                .append('text')
+                .attr('transform', 'rotate(-90)')
+                .attr('y', -60)
+                .attr('x', -height / 2)
+                .attr('text-anchor', 'middle')
+                .attr('fill', '#000')
+                .style('font-weight', 'bold')
+                .text('Deaths (Type 1 and Type 2)');
+
+            const tooltip = d3.select('#tooltip');
+
+            function showTooltip(event, d) {
+                tooltip.style('opacity', 1)
+                    .html(`<strong>Year:</strong> ${d.year}<br>
+                           <strong>Deaths (Type 1):</strong> ${d.dths1}<br>
+                           <strong>Deaths (Type 2):</strong> ${d.dths2}`)
+                    .style('left', `${event.pageX + 10}px`)
+                    .style('top', `${event.pageY - 40}px`);
+            }
+
+            function hideTooltip() {
+                tooltip.style('opacity', 0);
+            }
+
+            const sizeScale = d3.scaleSqrt()
+                .domain([0, 1])
+                .range([2, 8]);
+
+            const points = svg.selectAll('.point')
+                .data(data)
+                .enter().append('circle')
+                .attr('class', 'point')
+                .attr('cx', d => x(d.year))
+                .attr('cy', d => y(d.dths1 + d.dths2))
+                .attr('r', d => sizeScale(d.normalized_pop))
+                .style('fill', d => d.dths1 > d.dths2 ? '#6a1b9a' : '#3b82f6')
+                .on('mouseover', showTooltip)
+                .on('mouseout', hideTooltip);
+
+            const slider = d3.select('#dateSlider');
+            slider.on('input', function() {
+                const year = +this.value;
+                const filteredData = data.filter(d => d.year <= year);
+                points.data(filteredData)
+                    .transition()
+                    .duration(500)
+                    .attr('cx', d => x(d.year))
+                    .attr('cy', d => y(d.dths1 + d.dths2))
+                    .attr('r', d => sizeScale(d.normalized_pop));
+            });
+
+            function animateData() {
+                let currentYear = 2000;
+                const intervalId = setInterval(() => {
+                    if (currentYear > 2025) {
+                        clearInterval(intervalId);
+                    } else {
+                        slider.property('value', currentYear);
+                        slider.dispatch('input');
+                        currentYear++;
+                    }
+                }, 500);
+            }
+
+            const playButton = document.getElementById('playButton');
+            playButton.addEventListener('click', function() {
+                animateData();
+                playButton.disabled = true;
+                playButton.textContent = 'Playing...';
+            });
+        });
+    </script>
+</body>
+</html>
